@@ -87,19 +87,20 @@ so:
 
 ```bash
 npm install
-cp .env.example .env.local   # then fill in the two values
+# set the three variables below in .env, which is gitignored
 npx prisma migrate deploy
 npm run dev
 ```
 
-Two environment variables are required. There is no degraded mode: a missing key
+Three environment variables are required. There is no degraded mode: a missing key
 throws on the first call rather than serving a demo that appears to work and
 quietly says nothing.
 
 | Variable | What it is for |
 | --- | --- |
 | `OPENAI_API_KEY` | Whisper, the buyer model, and text-to-speech |
-| `DATABASE_URL` | Postgres — runs, rate limit windows, TTS cache |
+| `DATABASE_URL` | Postgres — runs, rate limit windows, TTS cache. On [Neon](https://neon.tech), the pooled connection string |
+| `DIRECT_URL` | The same database without the pooler, used only by migrations. Same value as `DATABASE_URL` when there is no pooler |
 
 `RATELIMIT_SALT` is optional and only changes how client identifiers are hashed.
 
@@ -111,7 +112,7 @@ npm run lint
 
 Integration tests run against a real Postgres, not an in-memory double — a
 store that cannot round-trip its own JSON columns fails only in production.
-Start one and point `DATABASE_URL` at it:
+Start one and point `DATABASE_URL` and `DIRECT_URL` at it:
 
 ```bash
 docker run -d --name pitchback-pg \

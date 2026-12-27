@@ -28,6 +28,7 @@ jobs:
       # against a real Postgres on purpose: an in-memory double cannot
       # reproduce a JSON column that fails to round-trip.
       DATABASE_URL: postgresql://pitchback:pitchback@localhost:55432/pitchback
+      DIRECT_URL: postgresql://pitchback:pitchback@localhost:55432/pitchback
 
     steps:
       - uses: actions/checkout@v4
@@ -83,6 +84,7 @@ jobs:
 
     env:
       DATABASE_URL: postgresql://pitchback:pitchback@localhost:55432/pitchback
+      DIRECT_URL: postgresql://pitchback:pitchback@localhost:55432/pitchback
       OPENAI_API_KEY: stub-not-real
       OPENAI_BASE_URL: http://localhost:4599/v1
 
