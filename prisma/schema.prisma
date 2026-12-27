@@ -5,16 +5,16 @@ generator client {
 datasource db {
   provider = "postgresql"
 
-  // Pooled connection (PgBouncer, port 6543 on Supabase). Every request-time
-  // query goes through here, because serverless opens far more connections
-  // than Postgres will hold.
+  // Pooled connection (on Neon, the host with "-pooler" in its name). Every
+  // request-time query goes through here, because serverless opens far more
+  // connections than Postgres will hold.
   url = env("DATABASE_URL")
 
-  // Direct connection (port 5432). Migrations need it: PgBouncer's
-  // transaction pooling cannot run the advisory locks and prepared
-  // statements a migration uses, and the failure looks like a network fault
-  // rather than a configuration one. Optional — falls back to `url` when
-  // unset, which is what the local Docker setup does.
+  // Direct connection (on Neon, the same host without "-pooler"). Migrations
+  // need it: transaction pooling cannot hold the advisory lock a migration
+  // takes. Required by the Prisma CLI, which stops with P1012 when it is
+  // unset; the running app never reads it. Without a pooler, as in local
+  // Docker and CI, set it to the same value as DATABASE_URL.
   directUrl = env("DIRECT_URL")
 }
 
