@@ -9,7 +9,7 @@ import type { BuyerState } from '@/lib/sim/buyer-state';
  * Latency is measured across a boundary that is stated rather than
  * flattering: the clock starts the instant recording stops and ends when
  * the buyer's audio has downloaded and is ready to play. It therefore
- * includes Whisper, the buyer model, TTS, and every network hop between
+ * includes transcription, the buyer model, TTS, and every network hop between
  * them. It excludes how long the user chose to speak, and it excludes
  * playback duration, because neither is the system's to control.
  */
@@ -54,7 +54,7 @@ function pickMimeType(): string {
   return MIME_CANDIDATES.find((t) => MediaRecorder.isTypeSupported(t)) ?? '';
 }
 
-/** Extension Whisper will accept for a given recorder mime type. */
+/** File extension for a given recorder mime type. */
 function extensionFor(mime: string): string {
   if (mime.includes('mp4')) return 'mp4';
   if (mime.includes('ogg')) return 'ogg';
@@ -84,7 +84,7 @@ export function useVoiceLoop(runId: string | null, scenarioId: string) {
   const streamRef = useRef<MediaStream | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  /** Play an mp3 blob and resolve when it finishes. */
+  /** Play an audio blob and resolve when it finishes. */
   const play = useCallback(async (blob: Blob) => {
     const url = URL.createObjectURL(blob);
     const audio = new Audio(url);

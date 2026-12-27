@@ -18,7 +18,7 @@ export interface Limit {
 }
 
 export const LIMITS: Record<string, Limit> = {
-  /** Whisper. The most expensive per call, and the easiest to abuse. */
+  /** Speech to text. The most expensive per call, and the easiest to abuse. */
   transcribe: { max: 40, windowSec: 60 * 10 },
   /** A buyer turn. Bounded further by maxTurns per run. */
   turn: { max: 60, windowSec: 60 * 10 },

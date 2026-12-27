@@ -16,17 +16,20 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 process.env.DATABASE_URL ??=
   'postgresql://pitchback:pitchback@localhost:55432/pitchback';
 
-const create = vi.fn();
+const generateContent = vi.fn();
 
 vi.mock('@/lib/ai/client', async () => {
   const actual = await vi.importActual<typeof import('@/lib/ai/client')>('@/lib/ai/client');
-  return { ...actual, openai: () => ({ chat: { completions: { create } } }) };
+  return { ...actual, gemini: () => ({ models: { generateContent } }) };
 });
 
 const { prisma } = await import('@/lib/db/prisma');
 const { POST: createRun } = await import('@/app/api/run/route');
 const { POST: takeTurn } = await import('@/app/api/run/[id]/turn/route');
 const { POST: gradeRun } = await import('@/app/api/run/[id]/grade/route');
+const { POST: transcribe } = await import('@/app/api/transcribe/route');
+const { POST: speak } = await import('@/app/api/speak/route');
+const { getScenario } = await import('@/data/scenarios');
 const { POST: recordLatency } = await import('@/app/api/run/[id]/turn/latency/route');
 
 const reachable = await prisma
@@ -62,15 +65,13 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 
 /** A buyer reply the mocked model will return. */
 function buyerSays(reply: string, over: Record<string, unknown> = {}) {
-  create.mockResolvedValueOnce({
-    choices: [
-      { message: { content: JSON.stringify({ reply, direction: 'held', ...over }) } },
-    ],
+  generateContent.mockResolvedValueOnce({
+    text: JSON.stringify({ reply, direction: 'held', ...over })
   });
 }
 
 beforeEach(async () => {
-  create.mockReset();
+  generateContent.mockReset();
   if (reachable) await prisma.rateLimitWindow.deleteMany({});
 });
 
@@ -78,6 +79,7 @@ afterAll(async () => {
   if (reachable) {
     await prisma.run.deleteMany({ where: { scenarioId: { in: ['pricing', 'discovery'] } } });
     await prisma.rateLimitWindow.deleteMany({});
+    await prisma.speechCache.deleteMany({});
   }
   await prisma.$disconnect();
 });
@@ -165,14 +167,8 @@ withDb('a run, end to end, through Postgres', () => {
     buyerSays('Fine.');
     await takeTurn(post(`/api/run/${runId}/turn`, { text: 'What is the budget?' }), ctx(runId));
 
-    create.mockResolvedValueOnce({
-      choices: [
-        {
-          message: {
-            content: JSON.stringify({ score: 40, quote: '', note: 'You never proposed one.' }),
-          },
-        },
-      ],
+    generateContent.mockResolvedValueOnce({
+      text: JSON.stringify({ score: 40, quote: '', note: 'You never proposed one.' })
     });
     const graded = await (
       await gradeRun(post(`/api/run/${runId}/grade`), ctx(runId))
@@ -217,18 +213,12 @@ withDb('a run, end to end, through Postgres', () => {
       ctx(runId),
     );
 
-    create.mockResolvedValueOnce({
-      choices: [
-        {
-          message: {
-            content: JSON.stringify({
+    generateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
               score: 30,
               quote: '',
               note: 'You never proposed a next step.',
-            }),
-          },
-        },
-      ],
+            })
     });
 
     const res = await gradeRun(post(`/api/run/${runId}/grade`), ctx(runId));
@@ -259,8 +249,8 @@ withDb('a run, end to end, through Postgres', () => {
     buyerSays('Sure.');
     await takeTurn(post(`/api/run/${runId}/turn`, { text: 'What is the budget?' }), ctx(runId));
 
-    create.mockResolvedValueOnce({
-      choices: [{ message: { content: JSON.stringify({ score: 10, quote: '', note: 'None.' }) } }],
+    generateContent.mockResolvedValueOnce({
+      text: JSON.stringify({ score: 10, quote: '', note: 'None.' })
     });
     await gradeRun(post(`/api/run/${runId}/grade`), ctx(runId));
 
@@ -281,14 +271,14 @@ withDb('a run, end to end, through Postgres', () => {
     buyerSays('Sure.');
     await takeTurn(post(`/api/run/${runId}/turn`, { text: 'What is the budget?' }), ctx(runId));
 
-    create.mockResolvedValueOnce({
-      choices: [{ message: { content: JSON.stringify({ score: 55, quote: '', note: 'Vague.' }) } }],
+    generateContent.mockResolvedValueOnce({
+      text: JSON.stringify({ score: 55, quote: '', note: 'Vague.' })
     });
     await gradeRun(post(`/api/run/${runId}/grade`), ctx(runId));
-    const callsAfterFirst = create.mock.calls.length;
+    const callsAfterFirst = generateContent.mock.calls.length;
 
     await gradeRun(post(`/api/run/${runId}/grade`), ctx(runId));
-    expect(create.mock.calls.length).toBe(callsAfterFirst);
+    expect(generateContent.mock.calls.length).toBe(callsAfterFirst);
   });
 
   it('distinguishes ending the call early from running out of turns', async () => {
@@ -299,8 +289,8 @@ withDb('a run, end to end, through Postgres', () => {
     buyerSays('Go on.');
     await takeTurn(post(`/api/run/${runId}/turn`, { text: 'What is the budget?' }), ctx(runId));
 
-    create.mockResolvedValueOnce({
-      choices: [{ message: { content: JSON.stringify({ score: 20, quote: '', note: 'None.' }) } }],
+    generateContent.mockResolvedValueOnce({
+      text: JSON.stringify({ score: 20, quote: '', note: 'None.' })
     });
     const graded = await (
       await gradeRun(post(`/api/run/${runId}/grade`), ctx(runId))
@@ -326,7 +316,7 @@ withDb('a run, end to end, through Postgres', () => {
       await createRun(post('/api/run', { scenarioId: 'pricing' }), undefined)
     ).json();
 
-    create.mockResolvedValueOnce({ choices: [{ message: { content: 'not json' } }] });
+    generateContent.mockResolvedValueOnce({ text: 'not json' });
     const res = await takeTurn(
       post(`/api/run/${runId}/turn`, { text: 'Hello?' }),
       ctx(runId),
@@ -387,5 +377,74 @@ withDb('the rate limiter, through Postgres', () => {
     const rows = await prisma.rateLimitWindow.findMany({});
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((r) => !r.key.includes(ip))).toBe(true);
+  });
+});
+
+withDb('the voice routes', () => {
+  const upload = (type: string) => {
+    const form = new FormData();
+    form.append('audio', new File([Buffer.from('clip')], 'turn', { type }));
+    return new Request('http://localhost/api/transcribe', {
+      method: 'POST',
+      headers: { 'x-forwarded-for': randomIp() },
+      body: form,
+    });
+  };
+
+  it.each([
+    ['audio/webm;codecs=opus', 'audio/webm'],
+    ['audio/mp4', 'audio/m4a'],
+    ['audio/ogg;codecs=opus', 'audio/ogg'],
+  ])('sends a %s recording to the model as %s', async (recorded, sent) => {
+    generateContent.mockResolvedValueOnce({ text: 'What is the budget?' });
+    const res = await transcribe(upload(recorded), undefined);
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).text).toBe('What is the budget?');
+    const { inlineData } = generateContent.mock.calls[0][0].contents[0].parts[0];
+    expect(inlineData.mimeType).toBe(sent);
+    expect(Buffer.from(inlineData.data, 'base64').toString()).toBe('clip');
+  });
+
+  it.each([undefined, '', 'You.'])('treats a transcript of %j as silence', async (text) => {
+    generateContent.mockResolvedValueOnce({ text });
+    const res = await transcribe(upload('audio/webm'), undefined);
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toBe('no_speech');
+  });
+
+  const spoken = () => ({
+    candidates: [
+      { content: { parts: [{ inlineData: { data: Buffer.alloc(480).toString('base64') } }] } },
+    ],
+  });
+
+  it('caches an opening line but not a one-off reply', async () => {
+    await prisma.speechCache.deleteMany({});
+    const say = (text: string) =>
+      speak(post('/api/speak', { scenarioId: 'pricing', text }), undefined);
+    const opening = getScenario('pricing')!.openingLine;
+
+    generateContent.mockResolvedValue(spoken());
+    const first = await say(opening);
+    expect(first.headers.get('content-type')).toBe('audio/wav');
+    expect(Buffer.from(await first.arrayBuffer()).subarray(0, 4).toString()).toBe('RIFF');
+    await vi.waitFor(async () => expect(await prisma.speechCache.count()).toBe(1));
+
+    expect((await say(opening)).headers.get('x-cache')).toBe('hit');
+    expect(generateContent).toHaveBeenCalledTimes(1);
+
+    await say('That depends on the volume.');
+    expect((await say('That depends on the volume.')).headers.get('x-cache')).toBe('miss');
+    expect(await prisma.speechCache.count()).toBe(1);
+  });
+
+  it('reports a speech response with no audio instead of playing nothing', async () => {
+    generateContent.mockResolvedValueOnce({ candidates: [] });
+    const res = await speak(
+      post('/api/speak', { scenarioId: 'pricing', text: 'Something new.' }),
+      undefined,
+    );
+    expect(res.status).toBe(502);
   });
 });

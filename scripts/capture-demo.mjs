@@ -94,7 +94,7 @@ await shoot(page, 'Dana Whitmore did not ask you to call. She starts hostile.', 
 
 await page.getByRole('button', { name: 'Start the call' }).click();
 await page.waitForTimeout(2500);
-await shoot(page, 'She speaks first. Her voice is synthesised; yours is transcribed by Whisper.', 3);
+await shoot(page, 'She speaks first. Her voice is synthesised; yours is transcribed.', 3);
 
 await page.getByRole('button', { name: 'Type instead' }).click();
 await page.waitForTimeout(400);

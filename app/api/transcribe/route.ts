@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { route } from '@/lib/http';
-import { LIMITS, MODELS, openai } from '@/lib/ai/client';
+import { LIMITS, MODELS, gemini } from '@/lib/ai/client';
 import { consume, tooMany } from '@/lib/ratelimit';
 
 /**
@@ -10,6 +10,17 @@ import { consume, tooMany } from '@/lib/ratelimit';
  */
 export const runtime = 'nodejs';
 export const maxDuration = 30;
+
+/**
+ * The recorder reports codecs ("audio/webm;codecs=opus") and Safari records
+ * audio/mp4. Gemini lists neither form, so drop the codec and use the name
+ * it has for the same container.
+ */
+function audioMimeType(recorded: string): string {
+  const base = recorded.split(';')[0].trim().toLowerCase();
+  if (base === 'audio/mp4') return 'audio/m4a';
+  return base || 'audio/webm';
+}
 
 export const POST = route(async (req: Request) => {
   const limit = await consume(req, 'transcribe');
@@ -52,23 +63,34 @@ export const POST = route(async (req: Request) => {
 
   const startedAt = Date.now();
 
-  const result = await openai().audio.transcriptions.create({
-    file: audio,
+  const response = await gemini().models.generateContent({
     model: MODELS.transcription,
-    // The buyer and rep are talking business English; naming the language
-    // stops Whisper hunting and measurably cuts the round trip.
-    language: 'en',
-    response_format: 'json',
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            inlineData: {
+              data: Buffer.from(await audio.arrayBuffer()).toString('base64'),
+              mimeType: audioMimeType(audio.type),
+            },
+          },
+        ],
+      },
+    ],
+    // The buyer and rep are talking business English, so the model is told
+    // rather than left to detect it.
+    config: { audioTranscriptionConfig: { languageCodes: ['en-US'] } },
   });
 
-  const text = result.text?.trim() ?? '';
+  const text = response.text?.trim() ?? '';
 
-  // Whisper does not return an empty string for silence — it hallucinates a
-  // short stock phrase, most often "you", and does so consistently (measured
-  // 2026-09-09: digital silence returned "you" on five runs out of five, at
-  // both 1s and 8s). Passing that through would put a word the user never
-  // said into the transcript, let the buyer respond to it, and let it reach
-  // the score. These are treated as silence, which is what they are.
+  // Speech models can answer silence with a short stock phrase instead of an
+  // empty string. Whisper, used here before, returned "you" for digital
+  // silence every time it was measured; what Gemini does is not documented
+  // and has not been measured. Passing one through would put a word the user
+  // never said into the transcript and the score, so these are treated as
+  // silence.
   const artefact = text
     .toLowerCase()
     .replace(/[.!?,\s]/g, '');

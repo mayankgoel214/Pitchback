@@ -10,7 +10,7 @@
  * skipped with a loud notice and the typed path is exercised instead. The
  * microphone path is therefore verified locally, not on GitHub's runners.
  *
- * Assumes the app is already running with OPENAI_BASE_URL pointed at
+ * Assumes the app is already running with GEMINI_BASE_URL pointed at
  * tests/e2e/stub-model.mjs. See the README.
  *
  *   node tests/e2e/voice-loop.mjs http://localhost:3111
