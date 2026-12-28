@@ -1,6 +1,17 @@
-import { MODELS, openai } from './client';
+import { ThinkingLevel, Type } from '@google/genai';
+import { MODELS, gemini } from './client';
 import type { Scenario } from '@/data/scenarios';
 import type { Message, NextStepJudgement } from '@/lib/sim/scoring';
+
+const JUDGEMENT_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    score: { type: Type.NUMBER },
+    quote: { type: Type.STRING },
+    note: { type: Type.STRING },
+  },
+  required: ['score', 'quote', 'note'],
+};
 
 /**
  * The only model-judged competency. It is required to quote the rep's own
@@ -16,15 +27,10 @@ export async function judgeNextStep(
     .map((m) => `${m.role === 'rep' ? 'REP' : 'BUYER'}: ${m.text}`)
     .join('\n');
 
-  const completion = await openai().chat.completions.create({
+  const response = await gemini().models.generateContent({
     model: MODELS.grader,
-    temperature: 0.2,
-    max_tokens: 300,
-    response_format: { type: 'json_object' },
-    messages: [
-      {
-        role: 'system',
-        content: `You grade one thing only: whether the sales rep secured a concrete next step.
+    config: {
+      systemInstruction: `You grade one thing only: whether the sales rep secured a concrete next step.
 
 In this scenario a good next step is: ${scenario.nextStep}
 
@@ -38,12 +44,16 @@ Quote the rep's own words verbatim from the transcript. Do not paraphrase and do
 
 Return JSON:
 { "score": number, "quote": "the rep's exact words, or empty string", "note": "one sentence, addressed to the rep as 'you'" }`,
-      },
-      { role: 'user', content: transcript },
-    ],
+      // Includes the thinking, which this model cannot switch off.
+      maxOutputTokens: 4000,
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      responseMimeType: 'application/json',
+      responseSchema: JUDGEMENT_SCHEMA,
+    },
+    contents: [{ role: 'user', parts: [{ text: transcript }] }],
   });
 
-  const raw = completion.choices[0]?.message?.content;
+  const raw = response.text;
   if (!raw) throw new Error('Grader returned an empty response.');
 
   let parsed: Record<string, unknown>;

@@ -135,7 +135,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
           </div>
           <p className="mt-6 max-w-2xl text-sm leading-relaxed text-muted-foreground">
             Measured from the instant recording stopped to the instant the
-            buyer&rsquo;s audio was ready to play. Includes Whisper, the buyer model,
+            buyer&rsquo;s audio was ready to play. Includes transcription, the buyer model,
             text-to-speech and every network hop between them. Excludes how long
             you chose to speak and how long the reply takes to play, because
             neither is the system&rsquo;s to control.

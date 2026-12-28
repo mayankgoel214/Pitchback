@@ -76,8 +76,8 @@ so:
 - Every paid endpoint is **rate limited in Postgres**, not in process memory —
   each serverless instance has its own heap, so an in-memory counter is not a
   limit at all.
-- Text-to-speech is **cached by hash of voice + model + text**. A scenario's
-  opening line is byte-identical on every run and is synthesised once.
+- Text-to-speech for each scenario's **opening line is cached**. It is
+  byte-identical on every run, so it is synthesised once.
 - A run is capped at **12 turns**, a recording at **~30 seconds**, and a turn at
   2,000 characters.
 - The TTS rate limit is only charged on a **cache miss**, since a hit costs
@@ -98,7 +98,7 @@ quietly says nothing.
 
 | Variable | What it is for |
 | --- | --- |
-| `OPENAI_API_KEY` | Whisper, the buyer model, and text-to-speech |
+| `GEMINI_API_KEY` | Transcription, the buyer model, grading, and text-to-speech |
 | `DATABASE_URL` | Postgres — runs, rate limit windows, TTS cache. On [Neon](https://neon.tech), the pooled connection string |
 | `DIRECT_URL` | The same database without the pooler, used only by migrations. Same value as `DATABASE_URL` when there is no pooler |
 
@@ -129,11 +129,11 @@ spent at the model provider:
 
 ```bash
 node tests/e2e/stub-model.mjs &
-OPENAI_API_KEY=stub-not-real OPENAI_BASE_URL=http://localhost:4599/v1 npm run dev &
+GEMINI_API_KEY=stub-not-real GEMINI_BASE_URL=http://localhost:4599 npm run dev &
 npm run test:e2e -- http://localhost:3111
 ```
 
-The stub returns canned replies and a silent mp3. It proves the plumbing and
+The stub returns canned replies and a silent clip. It proves the plumbing and
 nothing about model quality, and the latency it reports is the app's own
 overhead with the network and the models removed — not a figure to quote.
 

@@ -36,7 +36,7 @@ function classify(error: unknown): { status: number; code: string; message: stri
   // A missing key is a deployment fault, not a visitor's fault, and saying
   // so plainly is more useful than a generic 500. It reveals nothing — the
   // absence of a secret is not itself a secret.
-  if (raw.includes('OPENAI_API_KEY is not set')) {
+  if (raw.includes('GEMINI_API_KEY is not set')) {
     return {
       status: 503,
       code: 'not_configured',
@@ -45,7 +45,7 @@ function classify(error: unknown): { status: number; code: string; message: stri
     };
   }
 
-  if (/rate limit|429|quota|insufficient_quota/i.test(raw)) {
+  if (/rate limit|429|quota|RESOURCE_EXHAUSTED/i.test(raw)) {
     return {
       status: 503,
       code: 'upstream_limited',
@@ -54,7 +54,7 @@ function classify(error: unknown): { status: number; code: string; message: stri
     };
   }
 
-  if (/timeout|ETIMEDOUT|ECONNRESET|fetch failed/i.test(raw)) {
+  if (/timeout|timed out|aborted|ETIMEDOUT|ECONNRESET|fetch failed|UNAVAILABLE/i.test(raw)) {
     return {
       status: 504,
       code: 'upstream_unreachable',
@@ -62,7 +62,7 @@ function classify(error: unknown): { status: number; code: string; message: stri
     };
   }
 
-  if (raw.startsWith('Buyer model returned') || raw.startsWith('Grader returned')) {
+  if (/^(Buyer model|Grader|Speech model) returned/.test(raw)) {
     return {
       status: 502,
       code: 'bad_model_response',

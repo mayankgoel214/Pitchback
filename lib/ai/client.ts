@@ -1,4 +1,4 @@
-import OpenAI from 'openai';
+import { GoogleGenAI } from '@google/genai';
 
 /**
  * Models are pinned rather than floating. A silent model swap changes both
@@ -7,11 +7,11 @@ import OpenAI from 'openai';
  */
 export const MODELS = {
   /** The buyer's turn. Needs to be fast — it sits in the voice loop. */
-  buyer: 'gpt-4o-mini',
+  buyer: 'gemini-3.5-flash-lite',
   /** End-of-run grading. Off the hot path, so accuracy over speed. */
-  grader: 'gpt-4o',
-  transcription: 'whisper-1',
-  speech: 'tts-1',
+  grader: 'gemini-3.8-flash',
+  transcription: 'gemini-3.5-transcribe',
+  speech: 'gemini-3.8-flash-lite-tts',
 } as const;
 
 /** Bounds on anything a visitor can send us, because every call costs money. */
@@ -26,31 +26,40 @@ export const LIMITS = {
   maxSpeechChars: 600,
 } as const;
 
-let client: OpenAI | null = null;
+/** Per-request ceiling, kept under the routes' 30s `maxDuration`. */
+const TIMEOUT_MS = 25_000;
+
+let client: GoogleGenAI | null = null;
 
 /**
  * Throws when the key is absent rather than returning a stub. A missing key
  * must fail loudly at the first call, not produce a demo that appears to
  * work and quietly says nothing.
  */
-export function openai(): OpenAI {
-  const apiKey = process.env.OPENAI_API_KEY;
+export function gemini(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error(
-      'OPENAI_API_KEY is not set. Voice and grading are unavailable; ' +
+      'GEMINI_API_KEY is not set. Voice and grading are unavailable; ' +
         'this is a configuration failure, not a degraded mode.',
     );
   }
-  // Points at any OpenAI-compatible endpoint. Left configurable so the app
-  // can be driven end to end against a stub during development without
-  // spending money, and so a compatible proxy or gateway can be swapped in.
-  // Unset in production, where it defaults to OpenAI itself.
-  const baseURL = process.env.OPENAI_BASE_URL || undefined;
+  // Left configurable so the app can be driven end to end against a stub
+  // during development without spending money. Unset in production, where it
+  // defaults to Google itself.
+  const baseUrl = process.env.GEMINI_BASE_URL || undefined;
 
-  if (!client) client = new OpenAI({ apiKey, baseURL });
+  if (!client) {
+    client = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        baseUrl,
+        timeout: TIMEOUT_MS,
+        // The SDK defaults to v1, which rejects the speech and transcription
+        // settings with a 400. They exist only on v1beta.
+        apiVersion: 'v1beta',
+      },
+    });
+  }
   return client;
-}
-
-export function hasKey(): boolean {
-  return Boolean(process.env.OPENAI_API_KEY);
 }

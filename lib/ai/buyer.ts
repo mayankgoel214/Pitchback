@@ -1,4 +1,5 @@
-import { MODELS, openai, LIMITS } from './client';
+import { ThinkingLevel, Type } from '@google/genai';
+import { MODELS, gemini, LIMITS } from './client';
 import type { Scenario } from '@/data/scenarios';
 import {
   BuyerState,
@@ -70,6 +71,17 @@ Return JSON with exactly these keys:
 "askedForNextStep" is true only if the rep proposed a concrete next step — a specific action with a time attached. "I'll follow up" is not one.`;
 }
 
+const REPLY_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    reply: { type: Type.STRING },
+    direction: { type: Type.STRING, enum: ['warmed', 'held', 'cooled'] },
+    acknowledged: { type: Type.BOOLEAN },
+    askedForNextStep: { type: Type.BOOLEAN },
+  },
+  required: ['reply', 'direction', 'acknowledged', 'askedForNextStep'],
+};
+
 function isDirection(v: unknown): v is Direction {
   return v === 'warmed' || v === 'held' || v === 'cooled';
 }
@@ -86,22 +98,30 @@ export async function buyerTurn(
   history: Message[],
   repTurn: string,
 ): Promise<BuyerTurn> {
-  const completion = await openai().chat.completions.create({
+  const response = await gemini().models.generateContent({
     model: MODELS.buyer,
-    temperature: 0.8,
-    max_tokens: 220,
-    response_format: { type: 'json_object' },
-    messages: [
-      { role: 'system', content: systemPrompt(scenario, state) },
+    config: {
+      systemInstruction: systemPrompt(scenario, state),
+      // Thinking tokens count towards this ceiling, so it is wider than a
+      // three-sentence reply needs.
+      maxOutputTokens: 600,
+      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+      responseMimeType: 'application/json',
+      responseSchema: REPLY_SCHEMA,
+    },
+    contents: [
+      // The buyer speaks first, but a Gemini conversation opens with the
+      // user, so the call connecting stands in for the rep's first turn.
+      { role: 'user', parts: [{ text: '(The call connects.)' }] },
       ...history.map((m) => ({
-        role: (m.role === 'rep' ? 'user' : 'assistant') as 'user' | 'assistant',
-        content: m.text,
+        role: m.role === 'rep' ? 'user' : 'model',
+        parts: [{ text: m.text }],
       })),
-      { role: 'user', content: repTurn.slice(0, LIMITS.maxTurnChars) },
+      { role: 'user', parts: [{ text: repTurn.slice(0, LIMITS.maxTurnChars) }] },
     ],
   });
 
-  const raw = completion.choices[0]?.message?.content;
+  const raw = response.text;
   if (!raw) throw new Error('Buyer model returned an empty response.');
 
   let parsed: Record<string, unknown>;

@@ -38,7 +38,7 @@ describe('route()', () => {
   it('reports a missing key as a server-side configuration fault', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await throwing(
-      new Error('OPENAI_API_KEY is not set. Voice and grading are unavailable;'),
+      new Error('GEMINI_API_KEY is not set. Voice and grading are unavailable;'),
     )(req(), undefined);
     expect(res.status).toBe(503);
     const b = await body(res);
@@ -48,7 +48,7 @@ describe('route()', () => {
 
   it('distinguishes an upstream quota problem from our own failure', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const res = await throwing(new Error('429 insufficient_quota'))(req(), undefined);
+    const res = await throwing(new Error('429 RESOURCE_EXHAUSTED'))(req(), undefined);
     expect(res.status).toBe(503);
     expect((await body(res)).error).toBe('upstream_limited');
   });

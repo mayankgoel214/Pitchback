@@ -61,7 +61,7 @@ jobs:
 
   voice-loop:
     # Covers the call loop end to end against a stubbed model, so it costs
-    # nothing at OpenAI. Note that GitHub's runners have no audio input
+    # nothing at the model provider. Note that GitHub's runners have no audio input
     # device — a pulseaudio null sink was tried and does not provide one —
     # so the test skips the microphone assertions here and says so loudly in
     # its output. MediaRecorder and the transcription upload are verified
@@ -85,8 +85,8 @@ jobs:
     env:
       DATABASE_URL: postgresql://pitchback:pitchback@localhost:55432/pitchback
       DIRECT_URL: postgresql://pitchback:pitchback@localhost:55432/pitchback
-      OPENAI_API_KEY: stub-not-real
-      OPENAI_BASE_URL: http://localhost:4599/v1
+      GEMINI_API_KEY: stub-not-real
+      GEMINI_BASE_URL: http://localhost:4599
 
     steps:
       - uses: actions/checkout@v4

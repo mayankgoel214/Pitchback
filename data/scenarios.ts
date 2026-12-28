@@ -193,21 +193,19 @@ export function getScenario(id: string): Scenario | undefined {
   return SCENARIOS.find((s) => s.id === id);
 }
 
-export const VOICES = ['alloy', 'echo', 'fable', 'onyx', 'nova', 'shimmer'] as const;
-export type Voice = (typeof VOICES)[number];
-
 /**
- * A fixed voice per buyer. Fixed rather than chosen at request time so the
- * TTS cache actually hits — a rotating voice would miss on every line.
+ * A fixed Gemini voice per buyer. Fixed rather than chosen at request time so
+ * a buyer always sounds like the same person, and the cached opening line
+ * keeps hitting.
  */
-const SCENARIO_VOICES: Record<string, Voice> = {
-  'cold-open': 'shimmer',
-  discovery: 'onyx',
-  pricing: 'nova',
-  incumbent: 'echo',
-  'churn-save': 'fable',
+const SCENARIO_VOICES: Record<string, string> = {
+  'cold-open': 'Kore',
+  discovery: 'Schedar',
+  pricing: 'Erinome',
+  incumbent: 'Charon',
+  'churn-save': 'Gacrux',
 };
 
-export function voiceFor(scenarioId: string): Voice {
-  return SCENARIO_VOICES[scenarioId] ?? 'alloy';
+export function voiceFor(scenarioId: string): string {
+  return SCENARIO_VOICES[scenarioId] ?? 'Kore';
 }
