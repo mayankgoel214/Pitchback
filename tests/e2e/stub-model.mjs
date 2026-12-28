@@ -46,7 +46,8 @@ const server = createServer(async (req, res) => {
   const reply = (part) =>
     json(res, { candidates: [{ content: { role: 'model', parts: [part] }, finishReason: 'STOP' }] });
 
-  if (!url.includes(':generateContent')) {
+  // Only v1beta accepts the speech and transcription settings.
+  if (!url.startsWith('/v1beta/') || !url.includes(':generateContent')) {
     return json(res, { error: `unhandled stub route: ${url}` }, 404);
   }
 

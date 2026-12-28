@@ -50,7 +50,16 @@ export function gemini(): GoogleGenAI {
   const baseUrl = process.env.GEMINI_BASE_URL || undefined;
 
   if (!client) {
-    client = new GoogleGenAI({ apiKey, httpOptions: { baseUrl, timeout: TIMEOUT_MS } });
+    client = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        baseUrl,
+        timeout: TIMEOUT_MS,
+        // The SDK defaults to v1, which rejects the speech and transcription
+        // settings with a 400. They exist only on v1beta.
+        apiVersion: 'v1beta',
+      },
+    });
   }
   return client;
 }
